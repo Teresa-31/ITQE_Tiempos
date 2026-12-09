@@ -56,21 +56,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $stmt->execute([$nombre, $correo, $clave_hash, $telefono, $fecha_nacimiento, $token, $expira]);
 
-            // Ajusta el puerto si tu servidor web usa otro (ej. http://localhost:80/verificar.php)
-            $enlace_verificacion = "http://localhost/verificar.php?token=" . urlencode($token);
+            // Construir enlace dinámicamente (o usar APP_URL si está definida en Railway)
+            $appUrlEnv = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '');
+            if (!empty($appUrlEnv)) {
+                $baseUrl = rtrim($appUrlEnv, '/');
+            } else {
+                $scheme = (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']))
+                    ? $_SERVER['HTTP_X_FORWARDED_PROTO']
+                    : ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http');
+                $host = $_SERVER['HTTP_HOST'] ?? 'itqetiempos-production.up.railway.app';
+                $baseUrl = $scheme . '://' . $host;
+            }
+            $enlace_verificacion = $baseUrl . "/verificar.php?token=" . urlencode($token);
+
+            $smtpHost     = getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? 'smtp.gmail.com');
+            $smtpPort     = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 587));
+            $smtpUser     = getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? 'teresanxz@gmail.com');
+            $smtpPass     = getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? 'mofy xgjv pcpg jyow');
+            $smtpFromName = getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'ITQE Tiempos');
 
             $mail = new PHPMailer(true);
             $mail->isSMTP();
-            $mail->Host       = 'smtp.gmail.com';
+            $mail->Host       = $smtpHost;
             $mail->SMTPAuth   = true;
-            // PON AQUÍ TU CORREO DE GMAIL Y TU CONTRASEÑA DE APLICACIÓN (16 CARACTERES)
-            $mail->Username   = 'teresanxz@gmail.com';
-            $mail->Password   = 'mofy xgjv pcpg jyow';
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = 587;
+            $mail->Username   = $smtpUser;
+            $mail->Password   = $smtpPass;
+            $mail->SMTPSecure = ($smtpPort === 465) ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port       = $smtpPort;
+            $mail->Timeout    = 15;
             $mail->CharSet    = 'UTF-8';
 
-            $mail->setFrom('teresanxz@gmail.com', 'ITQE Tiempos');
+            $mail->setFrom($smtpUser, $smtpFromName);
             $mail->addAddress($correo, $nombre);
 
             $mail->isHTML(true);
@@ -96,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $tipo_mensaje = 'mensaje-alerta';
         } catch (Exception $e) {
+            error_log("Error PHPMailer registro: " . $mail->ErrorInfo);
             $mensaje = 'Tu cuenta se creó, pero no pudimos enviar el correo de confirmación: ' . htmlspecialchars($mail->ErrorInfo);
             $tipo_mensaje = 'mensaje-alerta';
         }
