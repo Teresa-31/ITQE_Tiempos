@@ -110,7 +110,7 @@ CREATE TABLE `progreso_desafios` (
   `usuario_id` int(11) NOT NULL,
   `desafio_id` int(11) NOT NULL,
   `fecha_completado` timestamp NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `progreso_desafios`
@@ -280,14 +280,14 @@ ALTER TABLE `usuarios`
 -- Filtros para la tabla `desafios`
 --
 ALTER TABLE `desafios`
-  ADD CONSTRAINT `1` FOREIGN KEY (`decada_id`) REFERENCES `decadas` (`id`) ON DELETE CASCADE;
+  ADD FOREIGN KEY (`decada_id`) REFERENCES `decadas` (`id`) ON DELETE CASCADE;
 
 --
 -- Filtros para la tabla `progreso_usuario`
 --
 ALTER TABLE `progreso_usuario`
-  ADD CONSTRAINT `1` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `2` FOREIGN KEY (`decada_id`) REFERENCES `decadas` (`id`) ON DELETE CASCADE;
+  ADD FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`) ON DELETE CASCADE,
+  ADD FOREIGN KEY (`decada_id`) REFERENCES `decadas` (`id`) ON DELETE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
