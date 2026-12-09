@@ -69,8 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $enlace_verificacion = $baseUrl . "/verificar.php?token=" . urlencode($token);
 
+            // Prueba con puerto 465 y SSL; si defines SMTP_PORT en Railway, cámbiala o quítala para forzar 465
             $smtpHost     = getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? 'smtp.gmail.com');
-            $smtpPort     = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 587));
+            $smtpPort     = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 465));
             $smtpUser     = getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? 'teresanxz@gmail.com');
             $smtpPass     = getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? 'mofy xgjv pcpg jyow');
             $smtpFromName = getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'ITQE Tiempos');
@@ -83,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mail->Password   = $smtpPass;
             $mail->SMTPSecure = ($smtpPort === 465) ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
             $mail->Port       = $smtpPort;
-            $mail->Timeout    = 15;
+            $mail->Timeout    = 8;
             $mail->CharSet    = 'UTF-8';
 
             $mail->setFrom($smtpUser, $smtpFromName);
