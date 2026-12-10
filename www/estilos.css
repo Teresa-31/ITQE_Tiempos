@@ -25,7 +25,7 @@ body {
     padding-top: 80px;
 
     /* Fondo */
-    background-image: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), url('img/FONDO2.png');
+    background-image: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), url('img/INICIO.png');
     background-position: center;
     background-repeat: no-repeat;
     background-size: cover;
