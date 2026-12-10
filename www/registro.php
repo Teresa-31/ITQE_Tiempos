@@ -1,17 +1,95 @@
 <?php
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
-
 require_once 'conexion.php';
-require_once 'PHPMailer/Exception.php';
-require_once 'PHPMailer/PHPMailer.php';
-require_once 'PHPMailer/SMTP.php';
 
 if (!isset($pdo) && isset($db) && $db instanceof PDO) {
     $pdo = $db;
 } elseif (!isset($pdo) && class_exists('Conexion')) {
     $conexionObj = new Conexion();
     $pdo = $conexionObj->conectar();
+}
+
+/**
+ * Envía el correo de confirmación usando la API transaccional de Brevo por HTTPS (cURL).
+ */
+function enviarCorreoVerificacionBrevo(string $paraCorreo, string $paraNombre, string $enlaceVerificacion): array
+{
+    $apiKey = trim((string)(getenv('BREVO_API_KEY') ?: ($_ENV['BREVO_API_KEY'] ?? '')));
+    $remitenteEmail = trim((string)(getenv('BREVO_SENDER_EMAIL') ?: ($_ENV['BREVO_SENDER_EMAIL'] ?? 'teresanxz@gmail.com')));
+    $remitenteNombre = trim((string)(getenv('BREVO_SENDER_NAME') ?: ($_ENV['BREVO_SENDER_NAME'] ?? 'ITQE Tiempos')));
+
+    if ($apiKey === '') {
+        return ['ok' => false, 'error' => 'Falta configurar BREVO_API_KEY en las variables de Railway.'];
+    }
+
+    if ($remitenteEmail === '' || !filter_var($remitenteEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Falta configurar un correo remitente válido en BREVO_SENDER_EMAIL.'];
+    }
+
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'error' => 'La extensión cURL no está habilitada en PHP.'];
+    }
+
+    $nombreSeguro = htmlspecialchars($paraNombre, ENT_QUOTES, 'UTF-8');
+    $enlaceSeguro = htmlspecialchars($enlaceVerificacion, ENT_QUOTES, 'UTF-8');
+
+    $htmlContent = "
+        <h2>¡Bienvenido a ITQÉ Tiempos!</h2>
+        <p>Hola <strong>{$nombreSeguro}</strong>, se ha registrado una cuenta con este correo.</p>
+        <p>Haz clic en el siguiente enlace para activar tu cuenta:</p>
+        <p><a href='{$enlaceSeguro}'>Confirmar mi correo electrónico</a></p>
+        <p>Este enlace vence en 24 horas. Si tú no realizaste este registro, ignora este mensaje.</p>
+    ";
+
+    $payload = [
+        'sender' => [
+            'name'  => $remitenteNombre,
+            'email' => $remitenteEmail,
+        ],
+        'to' => [
+            [
+                'email' => $paraCorreo,
+                'name'  => $paraNombre,
+            ],
+        ],
+        'subject'     => 'Confirma tu cuenta - Museo ITQÉ Tiempos',
+        'htmlContent' => $htmlContent,
+        'textContent' => "Hola {$paraNombre}, confirma tu cuenta visitando este enlace: {$enlaceVerificacion}",
+    ];
+
+    $jsonPayload = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    if ($jsonPayload === false) {
+        return ['ok' => false, 'error' => 'Error al codificar el cuerpo JSON de la petición.'];
+    }
+
+    $ch = curl_init('https://api.brevo.com/v3/smtp/email');
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 20,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_HTTPHEADER     => [
+            'accept: application/json',
+            'api-key: ' . $apiKey,
+            'content-type: application/json',
+        ],
+        CURLOPT_POSTFIELDS     => $jsonPayload,
+    ]);
+
+    $respuesta = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $curlError = curl_error($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($errno !== 0) {
+        return ['ok' => false, 'error' => 'Error de conexión cURL: ' . $curlError];
+    }
+
+    if ($httpCode < 200 || $httpCode >= 300) {
+        return ['ok' => false, 'error' => 'Brevo respondió HTTP ' . $httpCode . ': ' . (string)$respuesta];
+    }
+
+    return ['ok' => true, 'error' => ''];
 }
 
 $mensaje = '';
@@ -57,8 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$nombre, $correo, $clave_hash, $telefono, $fecha_nacimiento, $token, $expira]);
 
             // Construir enlace dinámicamente (o usar APP_URL si está definida en Railway)
-            $appUrlEnv = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '');
-            if (!empty($appUrlEnv)) {
+            $appUrlEnv = trim((string)(getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '')));
+            if ($appUrlEnv !== '') {
                 $baseUrl = rtrim($appUrlEnv, '/');
             } else {
                 $scheme = (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']))
@@ -69,39 +147,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $enlace_verificacion = $baseUrl . "/verificar.php?token=" . urlencode($token);
 
-            // Prueba con puerto 465 y SSL; si defines SMTP_PORT en Railway, cámbiala o quítala para forzar 465
-            $smtpHost     = getenv('SMTP_HOST') ?: ($_ENV['SMTP_HOST'] ?? 'smtp.gmail.com');
-            $smtpPort     = (int)(getenv('SMTP_PORT') ?: ($_ENV['SMTP_PORT'] ?? 465));
-            $smtpUser     = getenv('SMTP_USER') ?: ($_ENV['SMTP_USER'] ?? 'teresanxz@gmail.com');
-            $smtpPass     = getenv('SMTP_PASS') ?: ($_ENV['SMTP_PASS'] ?? 'mofy xgjv pcpg jyow');
-            $smtpFromName = getenv('SMTP_FROM_NAME') ?: ($_ENV['SMTP_FROM_NAME'] ?? 'ITQE Tiempos');
-
-            $mail = new PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host       = $smtpHost;
-            $mail->SMTPAuth   = true;
-            $mail->Username   = $smtpUser;
-            $mail->Password   = $smtpPass;
-            $mail->SMTPSecure = ($smtpPort === 465) ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = $smtpPort;
-            $mail->Timeout    = 8;
-            $mail->CharSet    = 'UTF-8';
-
-            $mail->setFrom($smtpUser, $smtpFromName);
-            $mail->addAddress($correo, $nombre);
-
-            $mail->isHTML(true);
-            $mail->Subject = 'Confirma tu cuenta - Museo ITQÉ Tiempos';
-            $mail->Body    = "
-                <h2>¡Bienvenido a ITQÉ Tiempos!</h2>
-                <p>Hola <strong>" . htmlspecialchars($nombre) . "</strong>, se ha registrado una cuenta con este correo.</p>
-                <p>Haz clic en el siguiente enlace para activar tu cuenta:</p>
-                <p><a href='" . htmlspecialchars($enlace_verificacion) . "'>Confirmar mi correo electrónico</a></p>
-                <p>Este enlace vence en 24 horas. Si tú no realizaste este registro, ignora este mensaje.</p>
-            ";
-            $mail->AltBody = "Hola " . $nombre . ", confirma tu cuenta visitando este enlace: " . $enlace_verificacion;
-
-            $mail->send();
+            $envio = enviarCorreoVerificacionBrevo($correo, $nombre, $enlace_verificacion);
+            if (!$envio['ok']) {
+                throw new RuntimeException($envio['error']);
+            }
 
             $mensaje = '¡Registro exitoso! Te enviamos un mensaje de confirmación a <strong>' . htmlspecialchars($correo) . '</strong>. Revisa tu bandeja de entrada o spam.';
             $tipo_mensaje = 'mensaje-exito';
@@ -112,9 +161,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $mensaje = 'Error al registrar: ' . htmlspecialchars($e->getMessage());
             }
             $tipo_mensaje = 'mensaje-alerta';
-        } catch (Exception $e) {
-            error_log("Error PHPMailer registro: " . $mail->ErrorInfo);
-            $mensaje = 'Tu cuenta se creó, pero no pudimos enviar el correo de confirmación: ' . htmlspecialchars($mail->ErrorInfo);
+        } catch (Throwable $e) {
+            error_log("Error envío Brevo registro: " . $e->getMessage());
+            $mensaje = 'Tu cuenta se creó, pero no pudimos enviar el correo de confirmación: ' . htmlspecialchars($e->getMessage());
             $tipo_mensaje = 'mensaje-alerta';
         }
     }
